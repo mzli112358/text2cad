@@ -1,0 +1,54 @@
+# Aider
+.aider*
+
+# Environment variables
+.env
+
+# API Configuration (contains sensitive keys)
+api_config.yaml
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+
+# Virtual environments
+venv/
+ENV/
+env/
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Model checkpoints (large files)
+*.bin
+*.safetensors
+checkpoints/
+models/
+
+# Logs
+*.log
+logs/
+
+# Artifacts (generated files)
+artifacts/*.step
+artifacts/*.gltf
+artifacts/*.stl
+
+# Evaluation results (can be regenerated)
+evaluation_results/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Claude settings (local)
+.claude/settings.local.json

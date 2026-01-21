@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Text-to-CAD Assembly Demo</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        // Load GLTFLoader module
+        (function() {
+            const script = document.createElement('script');
+            script.src = 'https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js';
+            script.onerror = function() {
+                // Fallback to alternative CDN
+                const fallback = document.createElement('script');
+                fallback.src = 'https://threejs.org/examples/js/loaders/GLTFLoader.js';
+                document.head.appendChild(fallback);
+            };
+            document.head.appendChild(script);
+        })();
+    </script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            height: 100vh;
+            overflow: hidden;
+            background: #f5f5f5;
+        }
+
+        .container {
+            display: flex;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        /* Left Panel (30%) */
+        .left-panel {
+            width: 30%;
+            background: #ffffff;
+            border-right: 2px solid #e0e0e0;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .input-section {
+            padding: 20px;
+            border-bottom: 2px solid #e0e0e0;
+        }
+
+        .input-section h2 {
+            font-size: 18px;
+            margin-bottom: 15px;
+            color: #333;
+        }
+
+        #promptInput {
+            width: 100%;
+            min-height: 100px;
+            padding: 12px;
+            border: 2px solid #ddd;
+            border-radius: 6px;
+            font-size: 14px;
+            font-family: inherit;
+            resize: vertical;
+            margin-bottom: 10px;
+        }
+
+        #promptInput:focus {
+            outline: none;
+            border-color: #4CAF50;
+        }
+
+        #sendButton {
+            width: 100%;
+            padding: 12px;
+            background: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.3s;
+        }
+
+        #sendButton:hover:not(:disabled) {
+            background: #45a049;
+        }
+
+        #sendButton:disabled {
+            background: #cccccc;
+            cursor: not-allowed;
+        }
+
+        .examples-section {
+            flex: 1;
+            overflow-y: auto;
+            padding: 20px;
+        }
+
+        .examples-section h3 {
+            font-size: 16px;
+            margin-bottom: 15px;
+            color: #333;
+        }
+
+        .example-item {
+            padding: 12px;
+            margin-bottom: 10px;
+            background: #f9f9f9;
+            border: 1px solid #e0e0e0;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+
+        .example-item:hover {
+            background: #e8f5e9;
+            border-color: #4CAF50;
+            transform: translateX(3px);
+        }
+
+        .example-item:active {
+            transform: translateX(0);
+        }
+
+        /* Right Panel (70%) */
+        .right-panel {
+            width: 70%;
+            display: flex;
+            flex-direction: column;
+            background: #fafafa;
+        }
+
+        .results-header {
+            padding: 15px 20px;
+            background: #fff;
+            border-bottom: 2px solid #e0e0e0;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .results-header h2 {
+            font-size: 18px;
+            color: #333;
+        }
+
+        .status-indicator {
+            display: flex;
+            gap: 20px;
+        }
+
+        .status {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 14px;
+        }
+
+        .status-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: #ccc;
+        }
+
+        .status-dot.loading {
+            background: #ff9800;
+            animation: pulse 1.5s infinite;
+        }
+
+        .status-dot.success {
+            background: #4CAF50;
+        }
+
+        .status-dot.error {
+            background: #f44336;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .viewer-container {
+            flex: 1;
+            display: flex;
+            gap: 2px;
+            padding: 2px;
+        }
+
+        .viewer {
+            flex: 1;
+            background: #fff;
+            border: 1px solid #e0e0e0;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .viewer-label {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            background: rgba(255, 255, 255, 0.9);
+            padding: 8px 12px;
+            border-radius: 4px;
+            font-size: 14px;
+            font-weight: 600;
+            z-index: 10;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+
+        .viewer-label.local {
+            color: #2196F3;
+        }
+
+        .viewer-label.api {
+            color: #FF9800;
+        }
+
+        .viewer canvas {
+            width: 100% !important;
+            height: 100% !important;
+        }
+
+        .error-message {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #f44336;
+            text-align: center;
+            padding: 20px;
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 6px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+
+        .loading-message {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: #666;
+            text-align: center;
+        }
+
+        .spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #4CAF50;
+            border-radius: 50%;
+            width: 40px;
+            height: 40px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 15px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Left Panel -->
+        <div class="left-panel">
+            <div class="input-section">
+                <h2>输入提示词</h2>
+                <textarea id="promptInput" placeholder="例如：Generate assembly: 20mm shaft (100mm long) with hub coaxially mounted..."></textarea>
+                <button id="sendButton" onclick="generateAssembly()">生成装配体</button>
+            </div>
+            <div class="examples-section">
+                <h3>提示词样例</h3>
+                <div id="examplesList">
+                    <div class="loading-message">
+                        <div class="spinner"></div>
+                        <div>加载样例中...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Panel -->
+        <div class="right-panel">
+            <div class="results-header">
+                <h2>模型对比结果</h2>
+                <div class="status-indicator">
+                    <div class="status">
+                        <div class="status-dot" id="localStatus"></div>
+                        <span>本地模型 (DeepSeek-6.7B)</span>
+                    </div>
+                    <div class="status">
+                        <div class="status-dot" id="apiStatus"></div>
+                        <span>API模型 (Qwen3-30B)</span>
+                    </div>
+                </div>
+            </div>
+            <div class="viewer-container">
+                <div class="viewer" id="localViewer">
+                    <div class="viewer-label local">本地模型 (DeepSeek-6.7B)</div>
+                    <div class="loading-message" id="localLoading">
+                        <div class="spinner"></div>
+                        <div>等待生成...</div>
+                    </div>
+                </div>
+                <div class="viewer" id="apiViewer">
+                    <div class="viewer-label api">API模型 (Qwen3-30B)</div>
+                    <div class="loading-message" id="apiLoading">
+                        <div class="spinner"></div>
+                        <div>等待生成...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let localScene, localCamera, localRenderer, localControls;
+        let apiScene, apiCamera, apiRenderer, apiControls;
+
+        // Initialize Three.js scenes
+        function initViewer(viewerId, sceneName) {
+            const container = document.getElementById(viewerId);
+            const width = container.clientWidth;
+            const height = container.clientHeight;
+
+            const scene = new THREE.Scene();
+            scene.background = new THREE.Color(0xf0f0f0);
+
+            const camera = new THREE.PerspectiveCamera(75, width / height, 0.1, 1000);
+            camera.position.set(100, 100, 100);
+            camera.lookAt(0, 0, 0);
+
+            const renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(width, height);
+            renderer.shadowMap.enabled = true;
+
+            // Add lights
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+            scene.add(ambientLight);
+
+            const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            directionalLight.position.set(50, 50, 50);
+            directionalLight.castShadow = true;
+            scene.add(directionalLight);
+
+            // Simple orbit controls (manual implementation)
+            let isDragging = false;
+            let previousMousePosition = { x: 0, y: 0 };
+
+            container.addEventListener('mousedown', (e) => {
+                isDragging = true;
+                previousMousePosition = { x: e.clientX, y: e.clientY };
+            });
+
+            container.addEventListener('mousemove', (e) => {
+                if (isDragging) {
+                    const deltaX = e.clientX - previousMousePosition.x;
+                    const deltaY = e.clientY - previousMousePosition.y;
+
+                    const spherical = new THREE.Spherical();
+                    spherical.setFromVector3(camera.position);
+                    spherical.theta -= deltaX * 0.01;
+                    spherical.phi += deltaY * 0.01;
+                    spherical.phi = Math.max(0.1, Math.min(Math.PI - 0.1, spherical.phi));
+
+                    camera.position.setFromSpherical(spherical);
+                    camera.lookAt(0, 0, 0);
+
+                    previousMousePosition = { x: e.clientX, y: e.clientY };
+                }
+            });
+
+            container.addEventListener('mouseup', () => {
+                isDragging = false;
+            });
+
+            container.addEventListener('wheel', (e) => {
+                e.preventDefault();
+                const scale = e.deltaY > 0 ? 1.1 : 0.9;
+                camera.position.multiplyScalar(scale);
+            });
+
+            container.appendChild(renderer.domElement);
+
+            // Animation loop
+            function animate() {
+                requestAnimationFrame(animate);
+                renderer.render(scene, camera);
+            }
+            animate();
+
+            return { scene, camera, renderer };
+        }
+
+        // Initialize both viewers
+        window.addEventListener('load', () => {
+            const local = initViewer('localViewer', 'local');
+            localScene = local.scene;
+            localCamera = local.camera;
+            localRenderer = local.renderer;
+
+            const api = initViewer('apiViewer', 'api');
+            apiScene = api.scene;
+            apiCamera = api.camera;
+            apiRenderer = api.renderer;
+
+            // Load examples
+            loadExamples();
+        });
+
+        // Load example prompts
+        async function loadExamples() {
+            try {
+                const response = await fetch('/api/examples');
+                const data = await response.json();
+                const examplesList = document.getElementById('examplesList');
+                examplesList.innerHTML = '';
+
+                data.examples.forEach(example => {
+                    const item = document.createElement('div');
+                    item.className = 'example-item';
+                    item.textContent = example.instruction;
+                    item.onclick = () => {
+                        document.getElementById('promptInput').value = example.instruction;
+                        generateAssembly();
+                    };
+                    examplesList.appendChild(item);
+                });
+            } catch (error) {
+                console.error('Failed to load examples:', error);
+                document.getElementById('examplesList').innerHTML = 
+                    '<div class="error-message">加载样例失败</div>';
+            }
+        }
+
+        // Load glTF model
+        function loadGLTF(url, scene, loadingElement) {
+            // Ensure GLTFLoader is available
+            if (typeof THREE.GLTFLoader === 'undefined') {
+                console.error('GLTFLoader not available');
+                if (loadingElement) {
+                    loadingElement.innerHTML = '<div class="error-message">GLTFLoader未加载，请刷新页面</div>';
+                }
+                return;
+            }
+            
+            const loader = new THREE.GLTFLoader();
+            
+            // Clear existing models
+            while(scene.children.length > 2) { // Keep lights
+                scene.remove(scene.children[scene.children.length - 1]);
+            }
+
+            loader.load(
+                url,
+                (gltf) => {
+                    const model = gltf.scene;
+                    scene.add(model);
+
+                    // Center and scale model
+                    const box = new THREE.Box3().setFromObject(model);
+                    const center = box.getCenter(new THREE.Vector3());
+                    const size = box.getSize(new THREE.Vector3());
+                    const maxDim = Math.max(size.x, size.y, size.z);
+                    const scale = 50 / maxDim;
+
+                    model.scale.multiplyScalar(scale);
+                    model.position.sub(center.multiplyScalar(scale));
+
+                    // Update camera to fit model
+                    const cameraDistance = maxDim * 2;
+                    localCamera.position.set(cameraDistance, cameraDistance, cameraDistance);
+                    localCamera.lookAt(0, 0, 0);
+
+                    if (loadingElement) {
+                        loadingElement.style.display = 'none';
+                    }
+                },
+                (progress) => {
+                    if (loadingElement) {
+                        loadingElement.innerHTML = `
+                            <div class="spinner"></div>
+                            <div>加载中... ${Math.round(progress.loaded / progress.total * 100)}%</div>
+                        `;
+                    }
+                },
+                (error) => {
+                    console.error('Failed to load glTF:', error);
+                    if (loadingElement) {
+                        loadingElement.innerHTML = `
+                            <div class="error-message">
+                                <div>加载失败</div>
+                                <div style="font-size: 12px; margin-top: 10px;">${error.message || '未知错误'}</div>
+                            </div>
+                        `;
+                    }
+                }
+            );
+        }
+
+        // Generate assembly
+        async function generateAssembly() {
+            const prompt = document.getElementById('promptInput').value.trim();
+            if (!prompt) {
+                alert('请输入提示词');
+                return;
+            }
+
+            const sendButton = document.getElementById('sendButton');
+            sendButton.disabled = true;
+            sendButton.textContent = '生成中...';
+
+            // Reset status
+            document.getElementById('localStatus').className = 'status-dot loading';
+            document.getElementById('apiStatus').className = 'status-dot loading';
+
+            // Show loading messages
+            document.getElementById('localLoading').style.display = 'block';
+            document.getElementById('apiLoading').style.display = 'block';
+
+            try {
+                const response = await fetch('/api/generate', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ prompt })
+                });
+
+                const result = await response.json();
+
+                // Handle local model result
+                if (result.local && result.local.gltf_url) {
+                    document.getElementById('localStatus').className = 'status-dot success';
+                    loadGLTF(result.local.gltf_url, localScene, document.getElementById('localLoading'));
+                } else {
+                    document.getElementById('localStatus').className = 'status-dot error';
+                    document.getElementById('localLoading').innerHTML = `
+                        <div class="error-message">
+                            <div>生成失败</div>
+                            <div style="font-size: 12px; margin-top: 10px;">${result.errors?.local || '未知错误'}</div>
+                        </div>
+                    `;
+                }
+
+                // Handle API model result
+                if (result.api && result.api.gltf_url) {
+                    document.getElementById('apiStatus').className = 'status-dot success';
+                    loadGLTF(result.api.gltf_url, apiScene, document.getElementById('apiLoading'));
+                } else {
+                    document.getElementById('apiStatus').className = 'status-dot error';
+                    document.getElementById('apiLoading').innerHTML = `
+                        <div class="error-message">
+                            <div>生成失败</div>
+                            <div style="font-size: 12px; margin-top: 10px;">${result.errors?.api || 'API模型不可用'}</div>
+                        </div>
+                    `;
+                }
+
+            } catch (error) {
+                console.error('Generation failed:', error);
+                alert('生成失败: ' + error.message);
+            } finally {
+                sendButton.disabled = false;
+                sendButton.textContent = '生成装配体';
+            }
+        }
+
+        // Allow Enter key to submit (Ctrl+Enter)
+        document.getElementById('promptInput').addEventListener('keydown', (e) => {
+            if (e.ctrlKey && e.key === 'Enter') {
+                generateAssembly();
+            }
+        });
+    </script>
+</body>
+</html>

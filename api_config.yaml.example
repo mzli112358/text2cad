@@ -1,0 +1,37 @@
+# API Configuration Template
+# Copy this file to api_config.yaml and fill in your actual credentials
+
+# API Provider Settings
+api_provider: "your_provider"
+base_url: "https://your-api-endpoint.com"
+api_key: "your-api-key-here"
+
+# Model Configuration
+baseline_models:
+  qwen3_coder_30b:
+    name: "Qwen3-Coder-30B-A3B-Instruct"
+    id: "Qwen3-Coder-30B-A3B-Instruct"
+    enabled: true
+    max_tokens: 2048
+    temperature: 0.0
+
+  deepseek_v3:
+    name: "DeepSeek-V3.2"
+    id: "DeepSeek-V3.2"
+    enabled: false
+    max_tokens: 2048
+    temperature: 0.0
+
+  qwen3_coder_480b:
+    name: "Qwen3-Coder-480B-A35B-Instruct"
+    id: "Qwen3-Coder-480B-A35B-Instruct"
+    enabled: false
+    max_tokens: 2048
+    temperature: 0.0
+
+# Experiment Settings
+experiment:
+  test_samples: 100
+  few_shot_examples: 5
+  timeout: 60
+  retry_attempts: 3
